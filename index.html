@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会員登録QRを作る</title>
+<style>
+:root{--bg:#EAF4EC;--card:#fff;--ink:#1c2b22;--line:#DCE5DE;--green:#338A53}
+@media (prefers-color-scheme:dark){:root{--bg:#12201a;--card:#1b2d24;--ink:#e8f2ec;--line:#33493d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;padding:16px}
+main{max-width:460px;margin:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+h1{font-size:22px;margin:0 0 12px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:13px;font-weight:700}
+label.w{grid-column:1/-1}
+input,select{display:block;width:100%;margin-top:4px;padding:10px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{grid-column:1/-1;padding:14px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:var(--green);color:#fff;cursor:pointer}
+#out{text-align:center}
+#out canvas{display:block;width:100%;height:auto;border:10px solid var(--green);border-radius:14px;margin:8px 0;image-rendering:pixelated}
+#out button{width:100%;margin-top:8px}
+#done img{display:block;width:100%;background:#fff;border-radius:10px;padding:8px 0}
+#done button,#ask button{width:100%;margin-top:8px}
+.sub{background:transparent;color:var(--green);border:1px solid var(--green)}
+#ask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+#ask div{background:var(--card);border-radius:14px;padding:20px;max-width:360px;text-align:center}
+.people{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.people button{width:auto!important;margin:0!important;padding:10px 16px;font-size:15px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.people button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>会員登録QRを作る</h1>
+<div id="saved" hidden><p><b>登録済みの人</b>（押すとバーコードが出ます）</p><div class="people"></div></div>
+<form id="f">
+<label>姓<input name="ln" required maxlength="20"></label>
+<label>名<input name="fn" required maxlength="20"></label>
+<label>セイ<input name="lk" required maxlength="20"></label>
+<label>メイ<input name="fk" required maxlength="20"></label>
+<label>生年月日（任意）<input name="bd" type="date"></label>
+<label>性別<select name="g"><option>その他/回答しない</option><option>男性</option><option>女性</option></select></label>
+<label class="w">電話番号（任意）<input name="ph" type="tel" maxlength="20"></label>
+<label class="w">住所（任意）<input name="ad" maxlength="60"></label>
+<button>QRコードを作る</button>
+</form>
+<section id="out" hidden>
+<p id="who"></p>
+<canvas id="c"></canvas>
+<p>お店のカメラにこの画面を見せてください。</p>
+<button id="ok" type="button">店員が確認しました（店員が押します）</button>
+<button id="edit" type="button">内容を直す</button>
+<button id="next" type="button">次の人のQRを作る</button>
+</section>
+<section id="done" hidden>
+<h1>会員バーコード</h1>
+<div id="tabs" class="people"></div>
+<p id="name"></p>
+<img id="bar" alt="会員バーコード">
+<p id="num"></p>
+<p>お会計のときに、この画面を見せてください。画面を明るくすると読み取りやすくなります。</p>
+<button id="save" type="button">バーコードを写真に保存する</button>
+<p><b>次に来たとき、すぐ出せるようにしましょう</b><br>
+iPhone：共有ボタンを押して「ホーム画面に追加」<br>
+Android：右上の「︙」を押して「ホーム画面に追加」<br>
+追加した「会員証」を開くだけで、このバーコードが出ます。</p>
+<button id="redo" type="button" class="sub">別の人を登録する</button>
+</section>
+</main>
+<div id="ask" hidden><div>
+<p><b>QRコードは、もう表示しません。本当によろしいですか？</b></p>
+<p>お店で読み取りが終わっていないときは「いいえ」を押してください。</p>
+<button id="yes" type="button">はい</button>
+<button id="no" type="button" class="sub">いいえ</button>
+</div></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script>
+const $ = id => document.getElementById(id), f = $('f');
+let code = '';
+const newCode = () => 'M' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n % 10).join('');
+const kata = s => s.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+const KEY = 'haru_member_cards';
+let members = [];
+try { members = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+try { // 前の版で保存した1人分も引き継ぐ
+    const old = JSON.parse(localStorage.getItem('haru_member_card'));
+    if (old && old.code && !members.some(x => x.code === old.code)) members.push(old);
+} catch (e) {}
+// 登録済みの人を、名前のボタンで並べる
+function drawPeople(box) {
+    box.replaceChildren(...members.map(m => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = m.name || m.code;
+        b.setAttribute('aria-pressed', String(member === m));
+        b.onclick = () => showCard(m);
+        return b;
+    }));
+}
+const show = done => { f.hidden = done; $('out').hidden = !done; $('saved').hidden = done || !members.length; };
+let member = null;
+// 名前入りのバーコード画像を作る
+function barImage(m) {
+    const b = document.createElement('canvas');
+    JsBarcode(b, m.code, { format: 'CODE128', width: 3, height: 140, margin: 30, fontSize: 24 });
+    return b.toDataURL();
+}
+// 登録済みの画面。番号はURLにも残すので、ホーム画面に追加しても消えない
+function showCard(m) {
+    const found = members.find(x => x.code === m.code);
+    if (found) m = found; else members.push(m);
+    member = m;
+    try { m.img = m.img || barImage(m); } catch (e) {}
+    try {
+        localStorage.setItem(KEY, JSON.stringify(members));
+        localStorage.setItem('haru_member_last', m.code);
+        localStorage.removeItem('haru_member_card');
+    } catch (e) {}
+    drawPeople($('tabs'));
+    history.replaceState(null, '', '#' + new URLSearchParams({ c: m.code, n: m.name }));
+    document.title = '会員証';
+    document.querySelector('h1').hidden = true;
+    f.hidden = true; $('out').hidden = true; $('saved').hidden = true; $('done').hidden = false;
+    $('name').textContent = m.name + ' 様';
+    $('bar').hidden = !m.img;
+    if (m.img) $('bar').src = m.img;
+    $('num').textContent = '会員番号（バーコード） ' + m.code + (m.img ? '' : '　画像を作れないため、この番号を店員に伝えてください。');
+}
+f.onsubmit = e => {
+    e.preventDefault();
+    if (typeof qrcode !== 'function') { alert('QRの部品を読み込めません。ネット接続を確認して開き直してください。'); return; }
+    const v = Object.fromEntries(new FormData(f));
+    code = code || newCode();
+    const data = [code, v.ln, v.fn, kata(v.lk), kata(v.fk), v.bd, v.g, v.ph, v.ad].map(x => x.replace(/\t/g, ' ').trim());
+    if (data.slice(1, 5).some(x => !x)) { alert('お名前とフリガナを入力してください。'); return; }
+    const qr = qrcode(0, 'M');
+    qr.addData('HARUMEMBER1:' + encodeURIComponent(data.join('\t')));
+    qr.make();
+    const n = qr.getModuleCount(), s = 8, c = $('c'), x = c.getContext('2d');
+    c.width = c.height = (n + 8) * s;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) x.fillRect((k + 4) * s, (r + 4) * s, s, s);
+    $('who').textContent = data[1] + ' ' + data[2] + ' 様　会員バーコード ' + code;
+    show(true);
+};
+$('ok').onclick = () => { $('ask').hidden = false; };
+$('no').onclick = () => { $('ask').hidden = true; };
+$('yes').onclick = () => {
+    $('ask').hidden = true;
+    const d = new FormData(f);
+    f.reset();
+    showCard({ code, name: d.get('ln').trim() + ' ' + d.get('fn').trim() });
+};
+$('save').onclick = () => { const a = document.createElement('a'); a.href = member.img; a.download = 'kaiinsho.png'; a.click(); };
+$('redo').onclick = () => {
+    member = null; code = ''; f.reset();
+    document.title = '会員登録QRを作る';
+    document.querySelector('h1').hidden = false;
+    $('done').hidden = true; show(false);
+    drawPeople($('saved').querySelector('.people'));
+    $('saved').hidden = !members.length;
+};
+$('edit').onclick = () => show(false);
+$('next').onclick = () => { code = ''; f.reset(); show(false); };
+// 次に開いたときは、何も押さずに最後に見たバーコードを出す
+(() => {
+    const p = new URLSearchParams(location.hash.slice(1));
+    let last = '';
+    try { last = localStorage.getItem('haru_member_last'); } catch (e) {}
+    let m = members.find(x => x.code === last) || members.find(x => x.code === p.get('c')) || members[0];
+    if (!m && p.get('c')) m = { code: p.get('c'), name: p.get('n') || '' };
+    if (m) showCard(m);
+})();
+</script>
+</body>
+</html>
