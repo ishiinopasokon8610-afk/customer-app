@@ -20,11 +20,12 @@ button{grid-column:1/-1;padding:14px;font-size:17px;font-weight:700;border:0;bor
 #out canvas{display:block;width:100%;height:auto;border:10px solid var(--green);border-radius:14px;margin:8px 0;image-rendering:pixelated}
 #out button{width:100%;margin-top:8px}
 #done img{display:block;width:100%;background:#fff;border-radius:10px;padding:8px 0}
-#done button,#ask button{width:100%;margin-top:8px}
+#done button,#ask button,#delask button{width:100%;margin-top:8px}
 #back{width:100%;margin:0 0 14px}
 .sub{background:transparent;color:var(--green);border:1px solid var(--green)}
-#ask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}
-#ask div{background:var(--card);border-radius:14px;padding:20px;max-width:360px;text-align:center}
+.del{background:transparent;color:#D64545;border:1px solid #D64545}
+#ask,#delask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+#ask div,#delask div{background:var(--card);border-radius:14px;padding:20px;max-width:360px;text-align:center}
 .people{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .people button{width:auto!important;margin:0!important;padding:10px 16px;font-size:15px;background:transparent;color:var(--ink);border:1px solid var(--line)}
 .people button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
@@ -68,6 +69,7 @@ iPhone：共有ボタンを押して「ホーム画面に追加」<br>
 Android：右上の「︙」を押して「ホーム画面に追加」<br>
 追加した「会員証」を開くだけで、このバーコードが出ます。</p>
 <button id="redo" type="button" class="sub">別の人を登録する</button>
+<button id="del" type="button" class="del">この人を削除する</button>
 </section>
 </main>
 <div id="ask" hidden><div>
@@ -75,6 +77,12 @@ Android：右上の「︙」を押して「ホーム画面に追加」<br>
 <p>お店で読み取りが終わっていないときは「いいえ」を押してください。</p>
 <button id="yes" type="button">はい</button>
 <button id="no" type="button" class="sub">いいえ</button>
+</div></div>
+<div id="delask" hidden><div>
+<p><b id="delmsg"></b></p>
+<p>このスマホに保存したバーコードが消えます。元に戻せません。</p>
+<button id="delyes" type="button" class="del">削除する</button>
+<button id="delno" type="button" class="sub">やめる</button>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
@@ -103,6 +111,10 @@ function drawPeople(box) {
 }
 const show = done => { f.hidden = done; $('out').hidden = !done; $('back').hidden = done || !members.length; };
 let member = null;
+// 削除した番号（ホーム画面のURLから復活しないように覚えておく）
+const DEL = 'haru_member_deleted';
+let deleted = [];
+try { deleted = JSON.parse(localStorage.getItem(DEL)) || []; } catch (e) {}
 // 名前入りのバーコード画像を作る
 function barImage(m) {
     const b = document.createElement('canvas');
@@ -163,6 +175,26 @@ $('redo').onclick = () => {
     $('done').hidden = true; show(false);
 };
 $('back').onclick = () => showCard(member || members[0]);
+$('del').onclick = () => {
+    $('delmsg').textContent = (member.name || member.code) + ' 様を削除しますか？';
+    $('delask').hidden = false;
+};
+$('delno').onclick = () => { $('delask').hidden = true; };
+$('delyes').onclick = () => {
+    $('delask').hidden = true;
+    members = members.filter(x => x.code !== member.code);
+    deleted.push(member.code);
+    member = null;
+    try {
+        localStorage.setItem(KEY, JSON.stringify(members));
+        localStorage.setItem(DEL, JSON.stringify(deleted));
+        localStorage.removeItem('haru_member_last');
+        localStorage.removeItem('haru_member_card');
+    } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+    if (members.length) showCard(members[0]);
+    else $('redo').onclick(); // 誰もいなくなったら登録画面に戻る
+};
 $('edit').onclick = () => show(false);
 $('next').onclick = () => { code = ''; f.reset(); show(false); };
 // 次に開いたときは、何も押さずに最後に見たバーコードを出す
@@ -171,7 +203,7 @@ $('next').onclick = () => { code = ''; f.reset(); show(false); };
     let last = '';
     try { last = localStorage.getItem('haru_member_last'); } catch (e) {}
     let m = members.find(x => x.code === last) || members.find(x => x.code === p.get('c')) || members[0];
-    if (!m && p.get('c')) m = { code: p.get('c'), name: p.get('n') || '' };
+    if (!m && p.get('c') && !deleted.includes(p.get('c'))) m = { code: p.get('c'), name: p.get('n') || '' };
     if (m) showCard(m);
 })();
 </script>
