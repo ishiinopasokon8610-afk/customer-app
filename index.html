@@ -21,6 +21,7 @@ button{grid-column:1/-1;padding:14px;font-size:17px;font-weight:700;border:0;bor
 #out button{width:100%;margin-top:8px}
 #done img{display:block;width:100%;background:#fff;border-radius:10px;padding:8px 0}
 #done button,#ask button{width:100%;margin-top:8px}
+#back{width:100%;margin:0 0 14px}
 .sub{background:transparent;color:var(--green);border:1px solid var(--green)}
 #ask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}
 #ask div{background:var(--card);border-radius:14px;padding:20px;max-width:360px;text-align:center}
@@ -33,7 +34,7 @@ button{grid-column:1/-1;padding:14px;font-size:17px;font-weight:700;border:0;bor
 <body>
 <main>
 <h1>会員登録QRを作る</h1>
-<div id="saved" hidden><p><b>登録済みの人</b>（押すとバーコードが出ます）</p><div class="people"></div></div>
+<button id="back" type="button" class="sub" hidden>← 登録済みの人のバーコードを見る</button>
 <form id="f">
 <label>姓<input name="ln" required maxlength="20"></label>
 <label>名<input name="fn" required maxlength="20"></label>
@@ -55,6 +56,7 @@ button{grid-column:1/-1;padding:14px;font-size:17px;font-weight:700;border:0;bor
 </section>
 <section id="done" hidden>
 <h1>会員バーコード</h1>
+<p><b>登録済みの人</b>（名前を押すと切り替わります）</p>
 <div id="tabs" class="people"></div>
 <p id="name"></p>
 <img id="bar" alt="会員バーコード">
@@ -99,7 +101,7 @@ function drawPeople(box) {
         return b;
     }));
 }
-const show = done => { f.hidden = done; $('out').hidden = !done; $('saved').hidden = done || !members.length; };
+const show = done => { f.hidden = done; $('out').hidden = !done; $('back').hidden = done || !members.length; };
 let member = null;
 // 名前入りのバーコード画像を作る
 function barImage(m) {
@@ -122,7 +124,7 @@ function showCard(m) {
     history.replaceState(null, '', '#' + new URLSearchParams({ c: m.code, n: m.name }));
     document.title = '会員証';
     document.querySelector('h1').hidden = true;
-    f.hidden = true; $('out').hidden = true; $('saved').hidden = true; $('done').hidden = false;
+    f.hidden = true; $('out').hidden = true; $('back').hidden = true; $('done').hidden = false;
     $('name').textContent = m.name + ' 様';
     $('bar').hidden = !m.img;
     if (m.img) $('bar').src = m.img;
@@ -155,13 +157,12 @@ $('yes').onclick = () => {
 };
 $('save').onclick = () => { const a = document.createElement('a'); a.href = member.img; a.download = 'kaiinsho.png'; a.click(); };
 $('redo').onclick = () => {
-    member = null; code = ''; f.reset();
+    code = ''; f.reset();
     document.title = '会員登録QRを作る';
     document.querySelector('h1').hidden = false;
     $('done').hidden = true; show(false);
-    drawPeople($('saved').querySelector('.people'));
-    $('saved').hidden = !members.length;
 };
+$('back').onclick = () => showCard(member || members[0]);
 $('edit').onclick = () => show(false);
 $('next').onclick = () => { code = ''; f.reset(); show(false); };
 // 次に開いたときは、何も押さずに最後に見たバーコードを出す
